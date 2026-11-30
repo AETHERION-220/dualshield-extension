@@ -16,17 +16,17 @@ interface DemoEmail {
 
 // FAKE phishing email. Links are disabled below so nothing is ever opened.
 const PHISHING: DemoEmail = {
-  senderName: 'PayPal Security',
-  senderEmail: 'security@paypa1-support.com',
+  senderName: 'Google Account Security',
+  senderEmail: 'no-reply@g00gle-security.com',
   subject: 'URGENT: your account will be suspended',
   html: `
-    <p>Dear customer,</p>
-    <p>We noticed unusual activity on your account. <strong>Your account will be suspended within 24 hours</strong>
+    <p>Dear user,</p>
+    <p>We noticed unusual sign-in activity. <strong>Your account will be suspended within 24 hours</strong>
     unless you verify your account immediately.</p>
     <p>Please sign in and confirm your password and card number here:</p>
-    <p><a href="http://paypa1-secure-login.xyz/verify">https://www.paypal.com/signin</a></p>
-    <p>Thank you,<br>PayPal Security Team</p>
-    <p class="footer"><a href="http://paypa1-secure-login.xyz/unsubscribe">Unsubscribe</a></p>`,
+    <p><a href="http://g00gle-account-verify.xyz/login">https://accounts.google.com/signin</a></p>
+    <p>Thank you,<br>The Account Security Team</p>
+    <p class="footer"><a href="http://g00gle-account-verify.xyz/unsubscribe">Unsubscribe</a></p>`,
 };
 
 const SAFE: DemoEmail = {
