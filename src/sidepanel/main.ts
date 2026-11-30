@@ -1,4 +1,6 @@
 import { runAI, onDeviceStatus, warmUpOnDevice, type Engine } from '../ai/router';
+import { detectContextual } from '../ai/contextual';
+import type { ExtensionMessage } from '../shared/messages';
 
 const engineBadge = document.querySelector<HTMLSpanElement>('#engine')!;
 const nanoStatus = document.querySelector<HTMLElement>('#nano-status')!;
@@ -58,6 +60,19 @@ testButton.addEventListener('click', async () => {
     testButton.disabled = false;
     void refreshNanoStatus();
   }
+});
+
+// Content scripts ask the side panel to run Gemini Nano on raw text (EF-03).
+// The side panel hosts the model because it can receive the user's click.
+chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
+  if (message?.type !== 'detect-contextual') return false;
+  detectContextual(message.text)
+    .then((response) => {
+      if (response.engine !== 'rules-only') showEngine(response.engine);
+      sendResponse(response);
+    })
+    .catch(() => sendResponse({ engine: 'rules-only', findings: [] }));
+  return true; // keep the channel open for the async answer
 });
 
 void refreshNanoStatus();

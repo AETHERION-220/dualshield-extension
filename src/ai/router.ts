@@ -63,8 +63,12 @@ function modelFor(mode: InferenceMode): GenerativeModel {
  */
 export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | null> {
   const mode = ROUTING_POLICY[kind];
+  // Raw data: if Gemini Nano is not ready, stop here (no waiting, no cloud).
+  if (mode === InferenceMode.ONLY_ON_DEVICE && (await onDeviceStatus()) !== 'available') {
+    return null;
+  }
   try {
-    const result = await modelFor(mode).generateContent(prompt);
+    const result = await withTimeout(modelFor(mode).generateContent(prompt), 20_000);
     const engine: Engine =
       result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on-device' : 'cloud';
     return { text: result.response.text(), engine };
@@ -75,6 +79,17 @@ export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | 
     }
     throw err;
   }
+}
+
+/** Rejects if the AI takes too long, so the UI never freezes (ENF-06). */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`AI timed out after ${ms} ms`)), ms);
+    promise.then(
+      (v) => (clearTimeout(timer), resolve(v)),
+      (e) => (clearTimeout(timer), reject(e)),
+    );
+  });
 }
 
 /**

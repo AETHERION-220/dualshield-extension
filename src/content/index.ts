@@ -1,4 +1,182 @@
-// Content script: will watch input fields on protected sites (outgoing shield).
-// Skeleton only for now; detection arrives with EF-01..EF-04.
+/**
+ * Outgoing shield (EF-01..EF-04): watches what the user types or pastes into
+ * chat boxes and email editors, highlights sensitive data, offers "Mask all".
+ *
+ * Privacy: the raw text is analysed here (rules) and, if Gemini Nano is ready,
+ * by the side panel ONLY_ON_DEVICE. It is never sent to any server.
+ */
+import { detectWithRules, mergeFindings, type Finding } from '../rules/detectors';
+import { assignTokens } from '../rules/redact';
+import type { Engine } from '../ai/router';
+import type { DetectContextualRequest, DetectContextualResponse } from '../shared/messages';
+import { AlertWidget } from './widget';
+import { isTextField, snapshot, type EditableElement } from './text-map';
 
-console.debug('[DualShield] content script loaded on', location.hostname);
+const HIGHLIGHT_NAME = 'dualshield-sensitive';
+const DEBOUNCE_MS = 300;
+
+let current: { el: EditableElement; findings: Finding[]; engine: Engine } | null = null;
+const ignored = new WeakMap<EditableElement, Set<string>>(); // values the user chose to keep
+let timer: number | undefined;
+let scanId = 0;
+
+const widget = new AlertWidget({ onMask: maskAll, onIgnore: ignoreAll });
+
+// Highlight colour, applied without touching the site's DOM (CSS Custom Highlight API).
+const style = document.createElement('style');
+style.textContent = `::highlight(${HIGHLIGHT_NAME}) { background: #ffd54f; color: #000; text-decoration: underline wavy #b42318; }`;
+document.documentElement.append(style);
+
+/** Returns the editable field behind an input event, if any. */
+function editableFrom(event: Event): EditableElement | null {
+  const target = event.composedPath()[0];
+  if (target instanceof HTMLTextAreaElement) return target;
+  if (target instanceof HTMLElement && target.isContentEditable) {
+    // Climb to the editing host (the root contenteditable element).
+    let host: HTMLElement = target;
+    while (host.parentElement?.isContentEditable) host = host.parentElement;
+    return host;
+  }
+  return null;
+}
+
+function clearHighlights(): void {
+  CSS.highlights?.delete(HIGHLIGHT_NAME);
+}
+
+function render(el: EditableElement, findings: Finding[], engine: Engine): void {
+  current = { el, findings, engine };
+  if (findings.length === 0) {
+    clearHighlights();
+    widget.hide();
+    el.style.removeProperty('outline');
+    return;
+  }
+
+  if (isTextField(el)) {
+    // A <textarea> cannot highlight ranges: outline the whole field instead.
+    el.style.outline = '3px solid #b42318';
+  } else if (CSS.highlights) {
+    const snap = snapshot(el);
+    const ranges = findings.map((f) => snap.rangeFor(f.start, f.end)).filter((r): r is Range => !!r);
+    CSS.highlights.set(HIGHLIGHT_NAME, new Highlight(...ranges));
+  }
+  widget.show(el, findings, engine);
+}
+
+/** Rules first (instant), then Gemini Nano on-device if available (async). */
+async function scan(el: EditableElement): Promise<void> {
+  const id = ++scanId;
+  const { text } = snapshot(el);
+  const skip = ignored.get(el);
+  const keep = (f: Finding) => !skip?.has(f.value);
+
+  const ruleFindings = detectWithRules(text).filter(keep);
+  render(el, ruleFindings, 'rules-only');
+
+  if (text.trim().length < 20) return; // too short for contextual AI
+  const request: DetectContextualRequest = { type: 'detect-contextual', text };
+  let response: DetectContextualResponse | undefined;
+  try {
+    response = await chrome.runtime.sendMessage(request);
+  } catch {
+    return; // side panel closed: stay in "Rules only" mode (ENF-07)
+  }
+  if (id !== scanId || !response || response.engine === 'rules-only') return; // stale or no AI
+  const all = mergeFindings([...ruleFindings, ...response.findings.filter(keep)]);
+  render(el, all, response.engine);
+}
+
+/** Replaces the selected range or textarea slice in a way the site's editor understands. */
+function replaceSlice(el: EditableElement, start: number, end: number, token: string): boolean {
+  if (isTextField(el)) {
+    el.focus();
+    el.setSelectionRange(start, end);
+    return document.execCommand('insertText', false, token) || setNativeValue(el, start, end, token);
+  }
+  const range = snapshot(el).rangeFor(start, end);
+  if (!range) return false;
+  el.focus();
+  const sel = window.getSelection()!;
+  sel.removeAllRanges();
+  sel.addRange(range);
+  return document.execCommand('insertText', false, token);
+}
+
+/** Fallback for textareas controlled by React: set value + fire "input". */
+function setNativeValue(el: HTMLTextAreaElement | HTMLInputElement, start: number, end: number, token: string): boolean {
+  const proto = Object.getPrototypeOf(el);
+  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+  setter?.call(el, el.value.slice(0, start) + token + el.value.slice(end));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+function maskAll(): void {
+  if (!current) return;
+  const { el, findings } = current;
+  const tokens = assignTokens(findings);
+  let masked = 0;
+  // Replace one item at a time, from the end, re-reading the text each time:
+  // rich editors may rebuild their DOM after every edit.
+  for (let guard = 0; guard < 100; guard++) {
+    const { text } = snapshot(el);
+    const remaining = findings
+      .map((f) => ({ f, start: text.lastIndexOf(f.value) }))
+      .filter((x) => x.start !== -1)
+      .sort((a, b) => b.start - a.start);
+    if (remaining.length === 0) break;
+    const { f, start } = remaining[0];
+    if (!replaceSlice(el, start, start + f.value.length, tokens.get(f.value)!)) break;
+    masked++;
+  }
+  void addToStat('leaksPrevented', masked);
+  clearHighlights();
+  widget.hide();
+  el.style.removeProperty('outline');
+  current = null;
+}
+
+function ignoreAll(): void {
+  if (!current) return;
+  const set = ignored.get(current.el) ?? new Set<string>();
+  current.findings.forEach((f) => set.add(f.value));
+  ignored.set(current.el, set);
+  render(current.el, [], 'rules-only');
+}
+
+/** Local statistics only (ENF-02): chrome.storage.local, never synced. */
+async function addToStat(key: string, n: number): Promise<void> {
+  if (n <= 0) return;
+  const stored = await chrome.storage.local.get(key);
+  await chrome.storage.local.set({ [key]: ((stored[key] as number) ?? 0) + n });
+}
+
+// Typing: wait for a short pause before scanning (keeps typing smooth, ENF-06).
+document.addEventListener(
+  'input',
+  (event) => {
+    const el = editableFrom(event);
+    if (!el) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => scan(el).catch((e) => console.debug('[DualShield]', e)), DEBOUNCE_MS);
+  },
+  true,
+);
+
+// Pasting (EF-05): scan right away, no debounce.
+document.addEventListener(
+  'paste',
+  (event) => {
+    const el = editableFrom(event);
+    if (!el) return;
+    clearTimeout(timer);
+    setTimeout(() => scan(el).catch((e) => console.debug('[DualShield]', e)), 0);
+  },
+  true,
+);
+
+console.info('[DualShield] outgoing shield active on', location.hostname);
+
+// Keep the bubble next to its field when the page scrolls or resizes.
+window.addEventListener('resize', () => current && render(current.el, current.findings, current.engine));
