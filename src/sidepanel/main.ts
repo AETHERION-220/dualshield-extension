@@ -52,7 +52,10 @@ async function runButton(
   task: (allowCloud: boolean) => Promise<AIResult>,
 ): Promise<void> {
   button.disabled = true;
-  out.textContent = 'Thinking…';
+  out.textContent =
+    (await onDeviceStatus()) === 'available'
+      ? 'Thinking on this device… (the first time, loading Gemini Nano can take up to a minute)'
+      : 'Thinking…';
   const started = performance.now();
   try {
     const { allowCloud } = await loadSettings();

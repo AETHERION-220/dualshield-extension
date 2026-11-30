@@ -139,7 +139,9 @@ export async function runAI(
     return null;
   }
   try {
-    const result = await withTimeout(modelFor(mode).generateContent(prompt), 20_000);
+    // The first on-device call loads Gemini Nano into memory: allow more time.
+    const timeoutMs = (await onDeviceStatus()) === 'available' ? 120_000 : 20_000;
+    const result = await withTimeout(modelFor(mode).generateContent(prompt), timeoutMs);
     const engine: Engine =
       result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on-device' : 'cloud';
     emitReceipt(kind, mode, engine, prompt);
