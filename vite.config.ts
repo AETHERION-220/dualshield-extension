@@ -10,6 +10,15 @@ export default defineConfig({
     target: 'chrome139',
     sourcemap: false,
     // The demo page is not referenced by the manifest, so declare it explicitly.
-    rollupOptions: { input: { demo: 'src/demo/index.html' } },
+    rollupOptions: {
+      input: { demo: 'src/demo/index.html' },
+      // Stable file names (no hashes): a rebuild never breaks the extension
+      // already loaded in Chrome, which keeps referring to the same files.
+      output: {
+        entryFileNames: 'assets/[name].js',
+        chunkFileNames: 'assets/[name].js',
+        assetFileNames: 'assets/[name][extname]',
+      },
+    },
   },
 });
