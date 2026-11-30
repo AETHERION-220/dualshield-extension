@@ -1,6 +1,6 @@
 /**
  * Reads the text of an input field and maps text positions back to the DOM.
- * Needed because rich editors (ChatGPT, Claude, Gemini, Gmail) are
+ * Needed because rich editors (Gemini, Gmail) are
  * contenteditable trees, not a single string like a <textarea>.
  */
 

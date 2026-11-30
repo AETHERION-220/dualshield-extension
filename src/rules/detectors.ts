@@ -82,7 +82,7 @@ interface Rule {
 
 const RULES: Rule[] = [
   // --- API keys and tokens: well-known prefixes, then a generic "key = value".
-  { category: 'API_KEY', pattern: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g }, // OpenAI, Anthropic
+  { category: 'API_KEY', pattern: /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g }, // "sk-" style secret keys
   { category: 'API_KEY', pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g }, // Google
   { category: 'API_KEY', pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}\b/g }, // GitHub
   { category: 'API_KEY', pattern: /\bAKIA[0-9A-Z]{16}\b/g }, // AWS access key

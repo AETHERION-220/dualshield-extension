@@ -43,6 +43,18 @@ function showEngine(engine: Engine): void {
 }
 
 /**
+ * Small on-device models sometimes add a long commentary after the answer
+ * ("**Explanation:** …", "Note: …"). Keep only the answer itself.
+ */
+function tidyAnswer(text: string): string {
+  const cleaned = text
+    .trim()
+    .replace(/^\*\*[^*\n]{0,40}:\*\*\s*/, '') // leading "**Rewritten message:**"
+    .split(/\n\s*\n\s*(?=\*\*|#{1,3}\s|---|\*\s|Note\b|Important\b|Explanation\b|Here(?:'s| is)\b)/i)[0];
+  return cleaned.trim();
+}
+
+/**
  * Runs an AI action on a button: disables it, shows result + engine + timing.
  * If only the cloud could answer and the user has not allowed it, asks for
  * explicit consent right there (EF-10), then retries.
@@ -62,7 +74,7 @@ async function runButton(
     const { allowCloud, useOnDevice } = await loadSettings();
     const result = await task({ allowCloud, useOnDevice });
     showEngine(result.engine);
-    out.textContent = `${result.text.trim()}\n\n(${ENGINE_LABEL[result.engine]} · ${Math.round(performance.now() - started)} ms)`;
+    out.textContent = `${tidyAnswer(result.text)}\n\n(${ENGINE_LABEL[result.engine]} · ${Math.round(performance.now() - started)} ms)`;
   } catch (err) {
     if (err instanceof CloudConsentError) {
       out.textContent = `${err.message} Allow the cloud to answer? Only masked text or warning signs are sent, never raw content.\n`;

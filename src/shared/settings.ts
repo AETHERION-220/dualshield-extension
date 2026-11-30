@@ -4,9 +4,7 @@
 import type { Category } from '../rules/detectors';
 
 export const SITES = {
-  'chatgpt.com': 'ChatGPT',
   'gemini.google.com': 'Gemini',
-  'claude.ai': 'Claude',
   'mail.google.com': 'Gmail',
 } as const;
 export type Site = keyof typeof SITES;
@@ -23,7 +21,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  sites: { 'chatgpt.com': true, 'gemini.google.com': true, 'claude.ai': true, 'mail.google.com': true },
+  sites: { 'gemini.google.com': true, 'mail.google.com': true },
   categories: {
     API_KEY: true,
     PASSWORD: true,

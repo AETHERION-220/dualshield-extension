@@ -2,7 +2,7 @@
 
 **A Chrome extension that protects you in both directions, with hybrid AI that decides where your data may go based on how sensitive it is.**
 
-- 📤 **Outgoing shield** stops you from leaking secrets: it detects and masks API keys, passwords, card numbers, IBANs, emails and phone numbers before you send them to ChatGPT, Gemini, Claude or Gmail.
+- 📤 **Outgoing shield** stops you from leaking secrets: it detects and masks API keys, passwords, card numbers, IBANs, emails and phone numbers before you send them in Gemini or Gmail.
 - 📥 **Incoming shield** spots phishing: it scans the open email or page and gives a clear verdict (Safe / Suspicious / Dangerous) with plain-language reasons.
 
 Built for **#BuildHybridAI 2026** with **Firebase AI Logic hybrid inference**: Gemini Nano on-device in Chrome, Gemini in the cloud as a fallback.
@@ -30,7 +30,7 @@ The UI always shows which engine answered: **💻 On-device**, **☁️ Cloud** 
 
 | | |
 |---|---|
-| Outgoing detection | API keys and tokens (OpenAI, Google, GitHub, AWS, Slack, Stripe, JWT, generic), passwords, cards (Luhn check), IBAN (mod-97 check), emails, phone numbers |
+| Outgoing detection | API keys and tokens (`sk-` keys, Google, GitHub, AWS, Slack, Stripe, JWT, generic), passwords, cards (Luhn check), IBAN (mod-97 check), emails, phone numbers |
 | Contextual detection | Person names, addresses, internal company info, with Gemini Nano on-device |
 | Mask all / Ignore | Replaces each item with a stable token like `[CARD_1]`, directly in the site's editor |
 | Phishing heuristics | Look-alike domains (`paypa1.com`, `paypal-secure.xyz`), punycode, IP links, link text that lies about its destination, sender mismatch, urgency, credential requests |
@@ -55,7 +55,7 @@ src/
 ```
 
 - The Firebase SDK is bundled with Vite (no remote code, as Manifest V3 requires). The content script does **not** include Firebase: it cannot reach the network.
-- Permissions are minimal: `sidePanel`, `storage`, `activeTab` + `scripting` (to read a page **only when you click Scan**), and host access to the 4 protected sites.
+- Permissions are minimal: `sidePanel`, `storage`, `activeTab` + `scripting` (to read a page **only when you click Scan**), and host access to the 2 protected sites (Gemini, Gmail).
 
 ---
 
@@ -98,7 +98,7 @@ Then open `chrome://extensions`, enable **Developer mode**, click **Load unpacke
 2. **Outgoing:** copy the fake text, paste it in a box, click **Mask all**, then **Rewrite safely** in the panel.
 3. **Incoming:** choose **Phishing example**, click **Scan this page** (expected: ⛔ Dangerous), then **Explain this threat**.
 4. Check **🧾 Privacy receipts**: raw content always shows *"stayed on this device"*.
-5. Try it live on chatgpt.com: paste the fake text in the message box (do not send it).
+5. Try it live on gemini.google.com: paste the fake text in the prompt box (do not send it).
 6. Turn off Wi-Fi: detection and phishing heuristics keep working (**📏 Rules only**).
 
 ### Unit tests

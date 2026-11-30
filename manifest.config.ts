@@ -4,9 +4,7 @@ import pkg from './package.json' with { type: 'json' };
 // Sites where the outgoing shield watches input fields (EF-01).
 // Kept explicit instead of <all_urls> to respect least privilege (ENF-04).
 const PROTECTED_SITES = [
-  'https://chatgpt.com/*',
   'https://gemini.google.com/*',
-  'https://claude.ai/*',
   'https://mail.google.com/*',
 ];
 
