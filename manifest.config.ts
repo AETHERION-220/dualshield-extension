@@ -16,7 +16,11 @@ export default defineManifest({
   description: 'Stops sensitive data leaks and flags phishing. Raw data stays on-device.',
   version: pkg.version,
   minimum_chrome_version: '139',
-  action: { default_title: 'Open DualShield' },
+  icons: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png', 48: 'icons/icon-48.png', 128: 'icons/icon-128.png' },
+  action: {
+    default_title: 'Open DualShield',
+    default_icon: { 16: 'icons/icon-16.png', 32: 'icons/icon-32.png' },
+  },
   side_panel: { default_path: 'src/sidepanel/index.html' },
   background: { service_worker: 'src/background/service-worker.ts', type: 'module' },
   // activeTab + scripting: read the open page ONLY when the user asks for a scan.

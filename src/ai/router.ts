@@ -37,6 +37,49 @@ export interface AIResult {
   engine: Engine;
 }
 
+/**
+ * Privacy receipt: a record of what each AI request did with the data.
+ * Kept in memory only and shown in the side panel, so anyone can verify
+ * that raw data never leaves the device (ENF-01).
+ */
+export interface PrivacyReceipt {
+  time: Date;
+  kind: DataKind;
+  mode: InferenceMode;
+  outcome: Engine | 'blocked' | 'error';
+  destination: string;
+  /** Exactly what left the device. Empty when nothing did. */
+  sentToCloud: string;
+  chars: number;
+}
+
+type ReceiptListener = (receipt: PrivacyReceipt) => void;
+const receiptListeners = new Set<ReceiptListener>();
+
+export function onPrivacyReceipt(listener: ReceiptListener): void {
+  receiptListeners.add(listener);
+}
+
+function emitReceipt(kind: DataKind, mode: InferenceMode, outcome: PrivacyReceipt['outcome'], prompt: string): void {
+  // Be honest: a failed cloud-capable request may still have reached the server.
+  const toCloud = outcome === 'cloud' || (outcome === 'error' && mode !== InferenceMode.ONLY_ON_DEVICE);
+  const receipt: PrivacyReceipt = {
+    time: new Date(),
+    kind,
+    mode,
+    outcome,
+    destination:
+      outcome === 'blocked'
+        ? 'Blocked before sending: unmasked data found'
+        : toCloud
+          ? 'Gemini in the cloud (via Firebase AI Logic)'
+          : 'Nowhere: stayed on this device',
+    sentToCloud: toCloud ? prompt : '',
+    chars: prompt.length,
+  };
+  receiptListeners.forEach((listener) => listener(receipt));
+}
+
 // One model instance per inference mode, created lazily.
 const models = new Map<InferenceMode, GenerativeModel>();
 
@@ -66,22 +109,27 @@ export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | 
   const mode = ROUTING_POLICY[kind];
   // Safety net for ENF-01: data allowed to reach the cloud must already be clean.
   if (mode !== InferenceMode.ONLY_ON_DEVICE && detectWithRules(prompt).length > 0) {
+    emitReceipt(kind, mode, 'blocked', prompt);
     throw new Error('Blocked: this text still contains sensitive data. Mask it first.');
   }
   // Raw data: if Gemini Nano is not ready, stop here (no waiting, no cloud).
   if (mode === InferenceMode.ONLY_ON_DEVICE && (await onDeviceStatus()) !== 'available') {
+    emitReceipt(kind, mode, 'rules-only', prompt);
     return null;
   }
   try {
     const result = await withTimeout(modelFor(mode).generateContent(prompt), 20_000);
     const engine: Engine =
       result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on-device' : 'cloud';
+    emitReceipt(kind, mode, engine, prompt);
     return { text: result.response.text(), engine };
   } catch (err) {
     if (mode === InferenceMode.ONLY_ON_DEVICE) {
+      emitReceipt(kind, mode, 'rules-only', prompt);
       console.warn('[DualShield] on-device model unavailable, using rules only', err);
       return null;
     }
+    emitReceipt(kind, mode, 'error', prompt);
     throw err;
   }
 }

@@ -2,7 +2,15 @@
  * Side panel: the main UI. It also hosts Gemini Nano, because the model must
  * be initialised after a user click, which only an extension page can receive.
  */
-import { runAI, onDeviceStatus, warmUpOnDevice, type Engine, type AIResult } from '../ai/router';
+import {
+  runAI,
+  onDeviceStatus,
+  warmUpOnDevice,
+  onPrivacyReceipt,
+  type Engine,
+  type AIResult,
+  type PrivacyReceipt,
+} from '../ai/router';
 import { detectContextual } from '../ai/contextual';
 import { explainThreat, rewriteSafely } from '../ai/explain';
 import { analyzePage, type PageSnapshot, type Verdict } from '../rules/phishing';
@@ -194,6 +202,58 @@ $<HTMLButtonElement>('#rewrite').addEventListener('click', async (e) => {
   const { lastMaskedText } = await chrome.storage.local.get('lastMaskedText');
   if (typeof lastMaskedText !== 'string') return;
   void runButton(e.currentTarget as HTMLButtonElement, $('#rewrite-output'), () => rewriteSafely(lastMaskedText));
+});
+
+// ---------------------------------------------------------------------------
+// Privacy receipts (proposal B): what left the device, for every AI request
+// ---------------------------------------------------------------------------
+
+const OUTCOME_LABEL: Record<PrivacyReceipt['outcome'], string> = {
+  'on-device': '💻 On-device',
+  cloud: '☁️ Cloud',
+  'rules-only': '📏 Rules only',
+  blocked: '🛑 Blocked',
+  error: '⚠️ Failed',
+};
+
+const KIND_LABEL: Record<PrivacyReceipt['kind'], string> = {
+  'raw-outgoing': 'Text you typed (raw)',
+  'raw-incoming': 'Page or email content (raw)',
+  'redacted-text': 'Masked text',
+  'url-only': 'Warning signs and domains only',
+};
+
+const MAX_RECEIPTS = 6;
+
+onPrivacyReceipt((r) => {
+  const list = $('#receipts');
+  list.querySelector('.hint')?.remove();
+
+  const li = document.createElement('li');
+  const head = document.createElement('div');
+  const outcome = document.createElement('span');
+  outcome.className = 'outcome';
+  outcome.textContent = OUTCOME_LABEL[r.outcome];
+  head.append(outcome, ` · ${KIND_LABEL[r.kind]} · ${r.time.toLocaleTimeString()}`);
+
+  const dest = document.createElement('div');
+  dest.className = 'hint small';
+  dest.textContent = `Sent to: ${r.destination}`;
+  li.append(head, dest);
+
+  // Show the exact payload only when something actually left the device.
+  if (r.sentToCloud) {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `See the ${r.chars} characters that were sent`;
+    const pre = document.createElement('pre');
+    pre.textContent = r.sentToCloud;
+    details.append(summary, pre);
+    li.append(details);
+  }
+
+  list.prepend(li);
+  while (list.children.length > MAX_RECEIPTS) list.lastElementChild?.remove();
 });
 
 // ---------------------------------------------------------------------------
