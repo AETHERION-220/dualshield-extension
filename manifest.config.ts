@@ -19,7 +19,9 @@ export default defineManifest({
   action: { default_title: 'Open DualShield' },
   side_panel: { default_path: 'src/sidepanel/index.html' },
   background: { service_worker: 'src/background/service-worker.ts', type: 'module' },
-  permissions: ['sidePanel', 'storage'],
+  // activeTab + scripting: read the open page ONLY when the user asks for a scan.
+  permissions: ['sidePanel', 'storage', 'activeTab', 'scripting'],
+  host_permissions: PROTECTED_SITES,
   content_scripts: [
     {
       matches: PROTECTED_SITES,

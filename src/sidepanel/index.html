@@ -9,22 +9,46 @@
   <body>
     <header class="top">
       <h1>🛡️ DualShield</h1>
-      <span id="engine" class="badge" data-engine="none" role="status" aria-live="polite">
-        Engine: —
-      </span>
+      <span id="engine" class="badge" data-engine="none" role="status" aria-live="polite">Engine: —</span>
     </header>
 
     <main>
-      <section class="card" aria-labelledby="nano-title">
-        <h2 id="nano-title">On-device AI</h2>
-        <p>Gemini Nano status: <strong id="nano-status">checking…</strong></p>
+      <!-- Incoming shield: phishing check (EF-07, EF-08) -->
+      <section class="card" aria-labelledby="in-title">
+        <h2 id="in-title">📥 Incoming shield</h2>
+        <p class="hint">Checks the open email or page for phishing. The content is analysed on this device only.</p>
+        <button id="scan" type="button">Scan this page</button>
+        <div id="verdict" class="verdict" hidden>
+          <p class="level" id="verdict-level"></p>
+          <ul id="verdict-reasons"></ul>
+          <button id="explain" type="button" class="secondary">Explain this threat</button>
+          <p class="hint small" id="explain-sent"></p>
+          <pre id="explain-output" aria-live="polite"></pre>
+        </div>
       </section>
 
-      <section class="card" aria-labelledby="test-title">
-        <h2 id="test-title">Hybrid AI test</h2>
-        <p class="hint">Sends a harmless, already-redacted sentence. Uses Gemini Nano if ready, otherwise the cloud.</p>
-        <button id="test-ai" type="button">Test AI</button>
+      <!-- Outgoing shield: rewrite masked text (EF-16) -->
+      <section class="card" aria-labelledby="out-title">
+        <h2 id="out-title">📤 Outgoing shield</h2>
+        <p class="hint">Active on ChatGPT, Gemini, Claude and Gmail. After "Mask all", you can rewrite the masked text here.</p>
+        <pre id="masked" class="masked">Nothing masked yet.</pre>
+        <button id="rewrite" type="button" class="secondary" disabled>Rewrite safely</button>
+        <pre id="rewrite-output" aria-live="polite"></pre>
+      </section>
+
+      <!-- On-device model status and first-run setup (EF-12) -->
+      <section class="card" aria-labelledby="nano-title">
+        <h2 id="nano-title">💻 On-device AI</h2>
+        <p>Gemini Nano: <strong id="nano-status">checking…</strong></p>
+        <p class="hint" id="nano-help"></p>
+        <button id="test-ai" type="button" class="secondary">Enable / test on-device AI</button>
         <pre id="output" aria-live="polite"></pre>
+      </section>
+
+      <section class="card" aria-labelledby="stats-title">
+        <h2 id="stats-title">📊 This device</h2>
+        <p><strong id="stat-leaks">0</strong> leaks prevented · <strong id="stat-pages">0</strong> pages scanned</p>
+        <button id="open-demo" type="button" class="link">Open the demo page</button>
       </section>
     </main>
 

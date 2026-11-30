@@ -6,5 +6,10 @@ import manifest from './manifest.config.ts';
 // content script) so no remote code is ever loaded (Manifest V3 rule).
 export default defineConfig({
   plugins: [crx({ manifest })],
-  build: { target: 'chrome139', sourcemap: false },
+  build: {
+    target: 'chrome139',
+    sourcemap: false,
+    // The demo page is not referenced by the manifest, so declare it explicitly.
+    rollupOptions: { input: { demo: 'src/demo/index.html' } },
+  },
 });

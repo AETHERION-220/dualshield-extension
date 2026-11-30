@@ -72,6 +72,37 @@ button {
 button:disabled { opacity: 0.6; cursor: progress; }
 button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  margin-top: 8px;
+}
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+}
+
+.small { font-size: 12px; }
+
+.verdict { margin-top: 12px; border-left: 4px solid var(--border); padding-left: 10px; }
+.verdict[data-level='safe'] { border-color: #1e8e3e; }
+.verdict[data-level='suspicious'] { border-color: #b26a00; }
+.verdict[data-level='dangerous'] { border-color: #b42318; }
+.level { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
+.verdict ul { margin: 0; padding-left: 18px; }
+
+.masked {
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  max-height: 120px;
+  overflow: auto;
+}
+
 pre {
   white-space: pre-wrap;
   word-break: break-word;

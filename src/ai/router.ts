@@ -12,6 +12,7 @@ import {
   type GenerativeModel,
 } from 'firebase/ai';
 import { ai } from './firebase';
+import { detectWithRules } from '../rules/detectors';
 
 /** What kind of data is being sent to the AI. */
 export type DataKind =
@@ -63,6 +64,10 @@ function modelFor(mode: InferenceMode): GenerativeModel {
  */
 export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | null> {
   const mode = ROUTING_POLICY[kind];
+  // Safety net for ENF-01: data allowed to reach the cloud must already be clean.
+  if (mode !== InferenceMode.ONLY_ON_DEVICE && detectWithRules(prompt).length > 0) {
+    throw new Error('Blocked: this text still contains sensitive data. Mask it first.');
+  }
   // Raw data: if Gemini Nano is not ready, stop here (no waiting, no cloud).
   if (mode === InferenceMode.ONLY_ON_DEVICE && (await onDeviceStatus()) !== 'available') {
     return null;

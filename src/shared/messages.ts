@@ -1,8 +1,9 @@
 import type { Finding } from '../rules/detectors';
 import type { Engine } from '../ai/router';
+import type { PageSnapshot } from '../rules/phishing';
 
 /**
- * Messages exchanged inside the extension (content script <-> side panel).
+ * Messages exchanged inside the extension (content script / demo page <-> side panel).
  * They never leave the browser: chrome.runtime messaging is local IPC.
  */
 export interface DetectContextualRequest {
@@ -15,4 +16,12 @@ export interface DetectContextualResponse {
   findings: Finding[];
 }
 
-export type ExtensionMessage = DetectContextualRequest;
+/** Asks the demo page (an extension page) for its content. */
+export interface ExtractPageRequest {
+  type: 'extract-page';
+  url: string; // only the tab showing this URL answers
+}
+
+export type ExtractPageResponse = PageSnapshot;
+
+export type ExtensionMessage = DetectContextualRequest | ExtractPageRequest;

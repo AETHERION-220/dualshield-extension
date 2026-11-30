@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DualShield demo</title>
+    <link rel="stylesheet" href="./demo.css" />
+  </head>
+  <body>
+    <header>
+      <h1>🛡️ DualShield demo</h1>
+      <p>All data on this page is <strong>fake</strong>. Use it to try both shields. Open the DualShield side panel (toolbar icon) first.</p>
+    </header>
+
+    <main>
+      <section aria-labelledby="out-title">
+        <h2 id="out-title">📤 Outgoing shield — stop leaks</h2>
+        <p>1. Copy the fake text, 2. paste it in one of the boxes, 3. click <em>Mask all</em> in the alert.</p>
+        <div class="sample">
+          <pre id="sample-text">Hi team, here are the details for the client migration. Customer Jane Doe, card 4242 4242 4242 4242, IBAN GB82 WEST 1234 5698 7654 32. Our staging key is sk-proj-abcdefghijklmnopqrstuvwx1234 and password: Kinshasa2026! Call me on +243 81 234 5678 or jane.doe@example.com.</pre>
+          <button id="copy" type="button">Copy fake text</button>
+          <span id="copied" role="status" aria-live="polite"></span>
+        </div>
+
+        <label for="plain">Plain text box (like a form)</label>
+        <textarea id="plain" rows="5" placeholder="Paste here…"></textarea>
+
+        <label id="rich-label">Rich editor (like ChatGPT or Gmail)</label>
+        <div id="rich" class="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rich-label"></div>
+      </section>
+
+      <section aria-labelledby="in-title">
+        <h2 id="in-title">📥 Incoming shield — spot phishing</h2>
+        <p>Pick an email, then click <em>Scan this page</em> in the side panel.</p>
+        <div class="tabs" role="group" aria-label="Choose an example email">
+          <button type="button" id="show-phish" aria-pressed="true">Phishing example</button>
+          <button type="button" id="show-safe" aria-pressed="false">Safe example</button>
+        </div>
+
+        <article id="email" class="email" data-dualshield-email aria-live="polite"></article>
+      </section>
+    </main>
+
+    <script type="module" src="./demo.ts"></script>
+  </body>
+</html>

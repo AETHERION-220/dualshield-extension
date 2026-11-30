@@ -131,6 +131,8 @@ function maskAll(): void {
     masked++;
   }
   void addToStat('leaksPrevented', masked);
+  // Keep the masked version (tokens only, no raw values) for "Rewrite safely".
+  if (masked > 0) void chrome.storage.local.set({ lastMaskedText: snapshot(el).text.slice(0, 4000) });
   clearHighlights();
   widget.hide();
   el.style.removeProperty('outline');
