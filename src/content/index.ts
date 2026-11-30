@@ -11,6 +11,7 @@ import type { Engine } from '../ai/router';
 import type { DetectContextualRequest, DetectContextualResponse } from '../shared/messages';
 import { AlertWidget } from './widget';
 import { isTextField, snapshot, type EditableElement } from './text-map';
+import { DEFAULT_SETTINGS, SITES, enabledCategories, loadSettings, type Settings, type Site } from '../shared/settings';
 
 const HIGHLIGHT_NAME = 'dualshield-sensitive';
 const DEBOUNCE_MS = 300;
@@ -21,6 +22,19 @@ let timer: number | undefined;
 let scanId = 0;
 
 const widget = new AlertWidget({ onMask: maskAll, onIgnore: ignoreAll });
+
+// Settings (EF-14): which sites are protected and which categories are active.
+let settings: Settings = DEFAULT_SETTINGS;
+void loadSettings().then((s) => (settings = s));
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.settings) void loadSettings().then((s) => (settings = s));
+});
+
+/** The demo page (an extension page) is always protected. */
+function siteEnabled(): boolean {
+  const site = (Object.keys(SITES) as Site[]).find((s) => location.hostname === s);
+  return site ? settings.sites[site] : true;
+}
 
 // Highlight colour, applied without touching the site's DOM (CSS Custom Highlight API).
 const style = document.createElement('style');
@@ -67,11 +81,13 @@ function render(el: EditableElement, findings: Finding[], engine: Engine): void 
 /** Rules first (instant), then Gemini Nano on-device if available (async). */
 async function scan(el: EditableElement): Promise<void> {
   const id = ++scanId;
+  if (!siteEnabled()) return render(el, [], 'rules-only');
   const { text } = snapshot(el);
   const skip = ignored.get(el);
-  const keep = (f: Finding) => !skip?.has(f.value);
+  const active = enabledCategories(settings);
+  const keep = (f: Finding) => !skip?.has(f.value) && active.has(f.category);
 
-  const ruleFindings = detectWithRules(text).filter(keep);
+  const ruleFindings = detectWithRules(text, active).filter(keep);
   render(el, ruleFindings, 'rules-only');
 
   if (text.trim().length < 20) return; // too short for contextual AI

@@ -37,6 +37,8 @@ The UI always shows which engine answered: **💻 On-device**, **☁️ Cloud** 
 | Explain this threat | Hybrid AI explanation of a verdict, using only the warning signs and domains |
 | Rewrite safely | Hybrid AI rewrite of already-masked text |
 | Works offline | Rules and heuristics need no network and no model |
+| Cloud only with consent | Cloud fallback is **off by default**; the panel asks for an explicit OK the first time only the cloud can answer |
+| Settings | Protected sites, active categories, cloud consent |
 | Local only | Settings and stats in `chrome.storage.local`; nothing is stored remotely |
 
 ## Architecture (Manifest V3)
@@ -107,7 +109,7 @@ npm test
 
 ## Privacy
 - Raw typed text and raw page/email content are processed only on your device (rules, or Gemini Nano with `ONLY_ON_DEVICE`).
-- Only masked text, or our own warning signs plus domain names, can reach Gemini in the cloud, through Firebase AI Logic protected by App Check.
+- Only masked text, or our own warning signs plus domain names, can reach Gemini in the cloud, through Firebase AI Logic protected by App Check — and only after you allow cloud fallback (off by default).
 - No analytics, no remote storage.
 
 ## License

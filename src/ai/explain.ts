@@ -21,7 +21,7 @@ export function explainPayload(verdict: Verdict): string {
     .join('\n');
 }
 
-export async function explainThreat(verdict: Verdict): Promise<AIResult & { sent: string }> {
+export async function explainThreat(verdict: Verdict, allowCloud: boolean): Promise<AIResult & { sent: string }> {
   const sent = explainPayload(verdict);
   const prompt = [
     'You help non-technical people stay safe online.',
@@ -30,13 +30,13 @@ export async function explainThreat(verdict: Verdict): Promise<AIResult & { sent
     '---',
     sent,
   ].join('\n');
-  const result = await runAI('url-only', prompt);
+  const result = await runAI('url-only', prompt, { allowCloud });
   if (!result) throw new Error('No AI engine available');
   return { ...result, sent };
 }
 
 /** "Rewrite safely": rephrases text that is ALREADY masked ([CARD_1] tokens kept). */
-export async function rewriteSafely(maskedText: string): Promise<AIResult & { sent: string }> {
+export async function rewriteSafely(maskedText: string, allowCloud: boolean): Promise<AIResult & { sent: string }> {
   const prompt = [
     'Rewrite the message below so it can be shared safely and still makes sense.',
     'Keep every token in square brackets exactly as is (for example [CARD_1]).',
@@ -44,7 +44,7 @@ export async function rewriteSafely(maskedText: string): Promise<AIResult & { se
     '---',
     maskedText,
   ].join('\n');
-  const result = await runAI('redacted-text', prompt);
+  const result = await runAI('redacted-text', prompt, { allowCloud });
   if (!result) throw new Error('No AI engine available');
   return { ...result, sent: maskedText };
 }

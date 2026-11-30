@@ -46,7 +46,7 @@ export interface PrivacyReceipt {
   time: Date;
   kind: DataKind;
   mode: InferenceMode;
-  outcome: Engine | 'blocked' | 'error';
+  outcome: Engine | 'blocked' | 'needs-consent' | 'error';
   destination: string;
   /** Exactly what left the device. Empty when nothing did. */
   sentToCloud: string;
@@ -71,7 +71,9 @@ function emitReceipt(kind: DataKind, mode: InferenceMode, outcome: PrivacyReceip
     destination:
       outcome === 'blocked'
         ? 'Blocked before sending: unmasked data found'
-        : toCloud
+        : outcome === 'needs-consent'
+          ? 'Not sent: cloud fallback needs your permission'
+          : toCloud
           ? 'Gemini in the cloud (via Firebase AI Logic)'
           : 'Nowhere: stayed on this device',
     sentToCloud: toCloud ? prompt : '',
@@ -105,8 +107,27 @@ function modelFor(mode: InferenceMode): GenerativeModel {
  * Returns null when raw data cannot be processed on-device: the caller
  * must then fall back to local rules ("Rules only"), never to the cloud.
  */
-export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | null> {
-  const mode = ROUTING_POLICY[kind];
+/** Thrown when only the cloud could answer but the user has not allowed it. */
+export class CloudConsentError extends Error {
+  constructor() {
+    super('Gemini Nano is not ready, and cloud fallback is turned off.');
+  }
+}
+
+export async function runAI(
+  kind: DataKind,
+  prompt: string,
+  options: { allowCloud?: boolean } = {},
+): Promise<AIResult | null> {
+  let mode = ROUTING_POLICY[kind];
+  // Explicit consent (EF-10, EF-14): without it, cloud-capable requests stay on-device.
+  if (mode !== InferenceMode.ONLY_ON_DEVICE && options.allowCloud === false) {
+    if ((await onDeviceStatus()) !== 'available') {
+      emitReceipt(kind, mode, 'needs-consent', prompt);
+      throw new CloudConsentError();
+    }
+    mode = InferenceMode.ONLY_ON_DEVICE;
+  }
   // Safety net for ENF-01: data allowed to reach the cloud must already be clean.
   if (mode !== InferenceMode.ONLY_ON_DEVICE && detectWithRules(prompt).length > 0) {
     emitReceipt(kind, mode, 'blocked', prompt);

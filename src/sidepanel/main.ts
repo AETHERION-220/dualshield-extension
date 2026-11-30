@@ -11,7 +11,10 @@ import {
   type AIResult,
   type PrivacyReceipt,
 } from '../ai/router';
+import { CloudConsentError } from '../ai/router';
 import { detectContextual } from '../ai/contextual';
+import { CATEGORY_LABEL } from '../rules/detectors';
+import { SITES, RULE_CATEGORIES, loadSettings, saveSettings, type Settings, type Site } from '../shared/settings';
 import { explainThreat, rewriteSafely } from '../ai/explain';
 import { analyzePage, type PageSnapshot, type Verdict } from '../rules/phishing';
 import { extractPage } from '../content/extract';
@@ -38,18 +41,40 @@ function showEngine(engine: Engine): void {
   badge.textContent = `Engine: ${ENGINE_LABEL[engine]}`;
 }
 
-/** Runs an AI action on a button: disables it, shows result + engine + timing. */
-async function runButton(button: HTMLButtonElement, out: HTMLElement, task: () => Promise<AIResult>): Promise<void> {
+/**
+ * Runs an AI action on a button: disables it, shows result + engine + timing.
+ * If only the cloud could answer and the user has not allowed it, asks for
+ * explicit consent right there (EF-10), then retries.
+ */
+async function runButton(
+  button: HTMLButtonElement,
+  out: HTMLElement,
+  task: (allowCloud: boolean) => Promise<AIResult>,
+): Promise<void> {
   button.disabled = true;
   out.textContent = 'Thinking…';
   const started = performance.now();
   try {
-    const result = await task();
+    const { allowCloud } = await loadSettings();
+    const result = await task(allowCloud);
     showEngine(result.engine);
     out.textContent = `${result.text.trim()}\n\n(${ENGINE_LABEL[result.engine]} · ${Math.round(performance.now() - started)} ms)`;
   } catch (err) {
-    out.textContent = `Could not get an answer: ${(err as Error).message}`;
-    console.error('[DualShield]', err);
+    if (err instanceof CloudConsentError) {
+      out.textContent = `${err.message} Allow the cloud to answer? Only masked text or warning signs are sent, never raw content.\n`;
+      const allow = document.createElement('button');
+      allow.type = 'button';
+      allow.className = 'secondary';
+      allow.textContent = 'Allow cloud fallback and retry';
+      allow.onclick = async () => {
+        await saveSettings({ ...(await loadSettings()), allowCloud: true });
+        void runButton(button, out, task);
+      };
+      out.append(allow);
+    } else {
+      out.textContent = `Could not get an answer: ${(err as Error).message}`;
+      console.error('[DualShield]', err);
+    }
   } finally {
     button.disabled = false;
   }
@@ -91,8 +116,8 @@ const SAMPLE = 'In one short sentence, explain why sharing [CARD_1] and [API_KEY
 
 $<HTMLButtonElement>('#test-ai').addEventListener('click', (e) => {
   startWarmUp();
-  void runButton(e.currentTarget as HTMLButtonElement, $('#output'), async () => {
-    const r = await runAI('redacted-text', SAMPLE);
+  void runButton(e.currentTarget as HTMLButtonElement, $('#output'), async (allowCloud) => {
+    const r = await runAI('redacted-text', SAMPLE, { allowCloud });
     if (!r) throw new Error('No AI engine available');
     return r;
   });
@@ -185,7 +210,7 @@ $<HTMLButtonElement>('#explain').addEventListener('click', (e) => {
   if (!lastVerdict) return;
   const verdict = lastVerdict;
   $('#explain-sent').textContent = 'Sent to the AI: only the warning signs above and the suspicious domain names. Never the email itself.';
-  void runButton(e.currentTarget as HTMLButtonElement, $('#explain-output'), () => explainThreat(verdict));
+  void runButton(e.currentTarget as HTMLButtonElement, $('#explain-output'), (allowCloud) => explainThreat(verdict, allowCloud));
 });
 
 // ---------------------------------------------------------------------------
@@ -201,7 +226,7 @@ $<HTMLButtonElement>('#rewrite').addEventListener('click', async (e) => {
   startWarmUp();
   const { lastMaskedText } = await chrome.storage.local.get('lastMaskedText');
   if (typeof lastMaskedText !== 'string') return;
-  void runButton(e.currentTarget as HTMLButtonElement, $('#rewrite-output'), () => rewriteSafely(lastMaskedText));
+  void runButton(e.currentTarget as HTMLButtonElement, $('#rewrite-output'), (allowCloud) => rewriteSafely(lastMaskedText, allowCloud));
 });
 
 // ---------------------------------------------------------------------------
@@ -213,6 +238,7 @@ const OUTCOME_LABEL: Record<PrivacyReceipt['outcome'], string> = {
   cloud: '☁️ Cloud',
   'rules-only': '📏 Rules only',
   blocked: '🛑 Blocked',
+  'needs-consent': '✋ Waiting for your OK',
   error: '⚠️ Failed',
 };
 
@@ -257,6 +283,49 @@ onPrivacyReceipt((r) => {
 });
 
 // ---------------------------------------------------------------------------
+// Settings (EF-14): protected sites, active categories, cloud consent
+// ---------------------------------------------------------------------------
+
+function checkbox(label: string, checked: boolean, onChange: (on: boolean) => void): HTMLLabelElement {
+  const wrap = document.createElement('label');
+  wrap.className = 'check';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = checked;
+  input.onchange = () => onChange(input.checked);
+  wrap.append(input, ` ${label}`);
+  return wrap;
+}
+
+async function renderSettings(): Promise<void> {
+  const s = await loadSettings();
+  const update = async (change: (draft: Settings) => void) => {
+    const draft = await loadSettings();
+    change(draft);
+    await saveSettings(draft);
+  };
+
+  $('#set-cloud').replaceChildren(
+    checkbox('Allow cloud fallback (masked text, warning signs and domains only)', s.allowCloud, (on) =>
+      update((d) => (d.allowCloud = on)),
+    ),
+  );
+  $('#set-sites').replaceChildren(
+    ...(Object.keys(SITES) as Site[]).map((site) =>
+      checkbox(SITES[site], s.sites[site], (on) => update((d) => (d.sites[site] = on))),
+    ),
+  );
+  $('#set-categories').replaceChildren(
+    ...RULE_CATEGORIES.map((c) =>
+      checkbox(CATEGORY_LABEL[c], s.categories[c], (on) => update((d) => (d.categories[c] = on))),
+    ),
+    checkbox('Names, addresses, internal info (on-device AI)', s.categories.NAME, (on) =>
+      update((d) => (d.categories.NAME = d.categories.ADDRESS = d.categories.INTERNAL = on)),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Local statistics (EF-15) — chrome.storage.local only (ENF-02)
 // ---------------------------------------------------------------------------
 
@@ -272,8 +341,10 @@ async function refreshStorageViews(): Promise<void> {
   showMasked(s.lastMaskedText as string | undefined);
 }
 
-chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area === 'local') void refreshStorageViews();
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  void refreshStorageViews();
+  if (changes.settings) void renderSettings();
 });
 
 $<HTMLButtonElement>('#open-demo').addEventListener('click', () => {
@@ -297,3 +368,4 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
 void refreshNanoStatus();
 void refreshStorageViews();
+void renderSettings();

@@ -94,6 +94,13 @@ button.link {
 .level { font-size: 16px; font-weight: 700; margin: 0 0 6px; }
 .verdict ul { margin: 0; padding-left: 18px; }
 
+fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 10px 0 0; padding: 6px 10px 8px; }
+legend { font-weight: 600; padding: 0 4px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+.check { display: flex; align-items: flex-start; gap: 4px; cursor: pointer; }
+.check input { margin-top: 3px; }
+.check input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+
 .receipts { margin: 0; padding-left: 18px; }
 .receipts li { margin-bottom: 8px; }
 .receipts .outcome { font-weight: 700; }
