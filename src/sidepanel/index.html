@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DualShield</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>🛡️ DualShield</h1>
+      <span id="engine" class="badge" data-engine="none" role="status" aria-live="polite">
+        Engine: —
+      </span>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="nano-title">
+        <h2 id="nano-title">On-device AI</h2>
+        <p>Gemini Nano status: <strong id="nano-status">checking…</strong></p>
+      </section>
+
+      <section class="card" aria-labelledby="test-title">
+        <h2 id="test-title">Hybrid AI test</h2>
+        <p class="hint">Sends a harmless, already-redacted sentence. Uses Gemini Nano if ready, otherwise the cloud.</p>
+        <button id="test-ai" type="button">Test AI</button>
+        <pre id="output" aria-live="polite"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

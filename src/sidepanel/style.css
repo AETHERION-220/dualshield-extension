@@ -1,0 +1,80 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa;
+  --card: #ffffff;
+  --text: #1a1c20;
+  --muted: #5a606b;
+  --accent: #1a56db;
+  --border: #d8dce3;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171b;
+    --card: #1f2228;
+    --text: #eceef2;
+    --muted: #a6adb9;
+    --accent: #7aa2ff;
+    --border: #343944;
+  }
+}
+
+body {
+  margin: 0;
+  padding: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  margin-top: 12px;
+}
+
+.hint { color: var(--muted); margin-top: 0; }
+
+/* Engine badge: text label + icon, never colour alone (ENF-11). */
+.badge {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge[data-engine='on-device'] { border-color: #1e8e3e; }
+.badge[data-engine='cloud'] { border-color: var(--accent); }
+.badge[data-engine='rules-only'] { border-color: #b26a00; }
+
+button {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.6; cursor: progress; }
+button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 10px 0 0;
+  font-size: 13px;
+}

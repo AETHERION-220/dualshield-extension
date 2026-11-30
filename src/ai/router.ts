@@ -1,0 +1,103 @@
+/**
+ * Hybrid AI router — the ONLY place that decides "on-device or cloud".
+ *
+ * Rule: the choice depends on how sensitive the data is, not on cost.
+ * Raw user data (typed text, email/page content) never leaves the device.
+ * Only already-redacted text or a bare URL may reach the cloud (ENF-01).
+ */
+import {
+  getGenerativeModel,
+  InferenceMode,
+  InferenceSource,
+  type GenerativeModel,
+} from 'firebase/ai';
+import { ai } from './firebase';
+
+/** What kind of data is being sent to the AI. */
+export type DataKind =
+  | 'raw-outgoing' // text typed or pasted by the user (outgoing shield)
+  | 'raw-incoming' // content of an email or a web page (incoming shield)
+  | 'redacted-text' // text already masked with tokens like [CARD_1]
+  | 'url-only'; // a single suspicious URL, sent only with user consent
+
+/** Which engine actually produced the answer (shown in the UI, EF-11). */
+export type Engine = 'on-device' | 'cloud' | 'rules-only';
+
+/** The whole hybrid policy, readable in one minute. */
+export const ROUTING_POLICY: Record<DataKind, InferenceMode> = {
+  'raw-outgoing': InferenceMode.ONLY_ON_DEVICE, // nothing goes to the cloud
+  'raw-incoming': InferenceMode.ONLY_ON_DEVICE, // nothing goes to the cloud
+  'redacted-text': InferenceMode.PREFER_ON_DEVICE, // masked text may fall back to cloud
+  'url-only': InferenceMode.PREFER_ON_DEVICE, // only the URL may fall back to cloud
+};
+
+export interface AIResult {
+  text: string;
+  engine: Engine;
+}
+
+// One model instance per inference mode, created lazily.
+const models = new Map<InferenceMode, GenerativeModel>();
+
+function modelFor(mode: InferenceMode): GenerativeModel {
+  let model = models.get(mode);
+  if (!model) {
+    model = getGenerativeModel(ai, {
+      mode,
+      onDeviceParams: {
+        createOptions: {
+          expectedInputs: [{ type: 'text', languages: ['en'] }],
+          expectedOutputs: [{ type: 'text', languages: ['en'] }],
+        },
+      },
+    });
+    models.set(mode, model);
+  }
+  return model;
+}
+
+/**
+ * Runs a prompt through the engine allowed for this kind of data.
+ * Returns null when raw data cannot be processed on-device: the caller
+ * must then fall back to local rules ("Rules only"), never to the cloud.
+ */
+export async function runAI(kind: DataKind, prompt: string): Promise<AIResult | null> {
+  const mode = ROUTING_POLICY[kind];
+  try {
+    const result = await modelFor(mode).generateContent(prompt);
+    const engine: Engine =
+      result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on-device' : 'cloud';
+    return { text: result.response.text(), engine };
+  } catch (err) {
+    if (mode === InferenceMode.ONLY_ON_DEVICE) {
+      console.warn('[DualShield] on-device model unavailable, using rules only', err);
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Starts (or resumes) loading Gemini Nano. Chrome requires a user gesture,
+ * so call this synchronously inside a click handler. Not awaited by callers:
+ * while the model downloads, PREFER_ON_DEVICE requests fall back to the cloud.
+ */
+export function warmUpOnDevice(onProgress?: (fraction: number) => void): Promise<void> {
+  const warmUps = [InferenceMode.PREFER_ON_DEVICE, InferenceMode.ONLY_ON_DEVICE].map((mode) =>
+    modelFor(mode).initializeDeviceModel(onProgress),
+  );
+  return Promise.all(warmUps).then(() => undefined);
+}
+
+/** Chrome's own report on Gemini Nano: available, downloading, etc. */
+export async function onDeviceStatus(): Promise<LanguageModelAvailability> {
+  if (typeof LanguageModel === 'undefined') return 'unavailable';
+  try {
+    return await LanguageModel.availability({
+      expectedInputs: [{ type: 'text', languages: ['en'] }],
+      expectedOutputs: [{ type: 'text', languages: ['en'] }],
+    });
+  } catch {
+    return 'unavailable';
+  }
+}
