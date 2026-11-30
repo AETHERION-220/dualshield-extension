@@ -49,6 +49,12 @@ describe('redaction', () => {
   });
 });
 
+describe('masked text', () => {
+  it('never re-detects its own tokens', () => {
+    expect(detectWithRules('password: [PASSWORD_1] and IBAN [IBAN_1], token: [API_KEY_2]')).toEqual([]);
+  });
+});
+
 describe('performance (ENF-06)', () => {
   it('scans ~10 KB of text in under 50 ms', () => {
     const text = 'Hello, here is some normal text with 2026 numbers. '.repeat(200) + 'sk-proj-abcdefghijklmnopqrstuvwx1234';

@@ -128,6 +128,9 @@ const RULES: Rule[] = [
   },
 ];
 
+/** A redaction token we inserted ourselves, like [CARD_1]: never re-detect it. */
+const TOKEN = /^\[[A-Z_]+_\d+\]$/;
+
 /** When two findings overlap, the most specific category wins. */
 const PRIORITY: Category[] = ['API_KEY', 'PASSWORD', 'CARD', 'IBAN', 'EMAIL', 'PHONE', 'NAME', 'ADDRESS', 'INTERNAL'];
 
@@ -154,6 +157,7 @@ export function detectWithRules(text: string, enabled?: ReadonlySet<Category>): 
       const value = match[1] ?? match[0];
       const offset = match[1] ? match[0].indexOf(match[1]) : 0;
       if (rule.validate && !rule.validate(value)) continue;
+      if (TOKEN.test(value)) continue; // already masked, e.g. "password: [PASSWORD_1]"
       const start = (match.index ?? 0) + offset;
       findings.push({ category: rule.category, start, end: start + value.length, value, source: 'rules' });
     }
