@@ -99,7 +99,10 @@ async function scan(el: EditableElement): Promise<void> {
     return; // side panel closed: stay in "Rules only" mode (ENF-07)
   }
   if (id !== scanId || !response || response.engine === 'rules-only') return; // stale or no AI
-  const all = mergeFindings([...ruleFindings, ...response.findings.filter(keep)]);
+  // Defence in depth: never accept an AI finding that touches one of our tokens.
+  const tokens = [...text.matchAll(/\[+[A-Z_]+_\d+\]+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+  const outsideTokens = (f: Finding) => !tokens.some(([a, b]) => f.start < b && a < f.end);
+  const all = mergeFindings([...ruleFindings, ...response.findings.filter(keep).filter(outsideTokens)]);
   render(el, all, response.engine);
 }
 
@@ -133,17 +136,23 @@ function maskAll(): void {
   const { el, findings } = current;
   const tokens = assignTokens(findings);
   let masked = 0;
+  // Each detected occurrence is replaced exactly once (never a token itself).
+  const budget = new Map<string, number>();
+  for (const f of findings) budget.set(f.value, (budget.get(f.value) ?? 0) + 1);
+
   // Replace one item at a time, from the end, re-reading the text each time:
   // rich editors may rebuild their DOM after every edit.
   for (let guard = 0; guard < 100; guard++) {
     const { text } = snapshot(el);
-    const remaining = findings
-      .map((f) => ({ f, start: text.lastIndexOf(f.value) }))
+    const remaining = [...budget]
+      .filter(([, n]) => n > 0)
+      .map(([value]) => ({ value, start: lastOutsideTokens(text, value) }))
       .filter((x) => x.start !== -1)
       .sort((a, b) => b.start - a.start);
     if (remaining.length === 0) break;
-    const { f, start } = remaining[0];
-    if (!replaceSlice(el, start, start + f.value.length, tokens.get(f.value)!)) break;
+    const { value, start } = remaining[0];
+    if (!replaceSlice(el, start, start + value.length, tokens.get(value)!)) break;
+    budget.set(value, budget.get(value)! - 1);
     masked++;
   }
   void addToStat('leaksPrevented', masked);
@@ -153,6 +162,16 @@ function maskAll(): void {
   widget.hide();
   el.style.removeProperty('outline');
   current = null;
+}
+
+/** Last position of `value` that is not inside a token like [CARD_1]. */
+function lastOutsideTokens(text: string, value: string): number {
+  const tokens = [...text.matchAll(/\[+[A-Z_]+_\d+\]+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+  for (let i = text.lastIndexOf(value); i !== -1; i = i > 0 ? text.lastIndexOf(value, i - 1) : -1) {
+    const end = i + value.length;
+    if (!tokens.some(([a, b]) => i < b && a < end)) return i;
+  }
+  return -1;
 }
 
 function ignoreAll(): void {

@@ -36,16 +36,24 @@ export async function detectContextual(text: string, ai: AIOptions = {}): Promis
   const result = await runAI('raw-outgoing', buildPrompt(text), ai);
   if (!result) return { engine: 'rules-only', findings: [] };
 
+  // Positions of tokens we already inserted ([CARD_1]…): the AI must never flag them.
+  const tokenRanges = [...text.matchAll(/\[+[A-Z_]+_\d+\]+/g)].map((m) => [m.index!, m.index! + m[0].length]);
+  const insideToken = (s: number, e: number) => tokenRanges.some(([a, b]) => s < b && a < e);
+
   const findings: Finding[] = [];
   for (const item of parseItems(result.text)) {
     const category = item.category as Category;
-    if (!AI_CATEGORIES.includes(category) || !item.text || item.text.length < 3) continue;
+    if (!AI_CATEGORIES.includes(category) || typeof item.text !== 'string' || item.text.trim().length < 3) continue;
+    if (/[[\]]|^[A-Z_]+_\d+$/.test(item.text)) continue; // looks like one of our tokens
     // Map the AI's substring back to exact positions in the original text.
     let from = 0;
     let start: number;
     while ((start = text.indexOf(item.text, from)) !== -1) {
-      findings.push({ category, start, end: start + item.text.length, value: item.text, source: 'ai' });
-      from = start + item.text.length;
+      const end = start + item.text.length;
+      if (!insideToken(start, end)) {
+        findings.push({ category, start, end, value: item.text, source: 'ai' });
+      }
+      from = end;
     }
   }
   return { engine: result.engine, findings };
