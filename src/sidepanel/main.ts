@@ -10,6 +10,7 @@ import {
   type Engine,
   type AIResult,
   type PrivacyReceipt,
+  type AIOptions,
 } from '../ai/router';
 import { CloudConsentError } from '../ai/router';
 import { detectContextual } from '../ai/contextual';
@@ -49,7 +50,7 @@ function showEngine(engine: Engine): void {
 async function runButton(
   button: HTMLButtonElement,
   out: HTMLElement,
-  task: (allowCloud: boolean) => Promise<AIResult>,
+  task: (ai: AIOptions) => Promise<AIResult>,
 ): Promise<void> {
   button.disabled = true;
   out.textContent =
@@ -58,8 +59,8 @@ async function runButton(
       : 'Thinking…';
   const started = performance.now();
   try {
-    const { allowCloud } = await loadSettings();
-    const result = await task(allowCloud);
+    const { allowCloud, useOnDevice } = await loadSettings();
+    const result = await task({ allowCloud, useOnDevice });
     showEngine(result.engine);
     out.textContent = `${result.text.trim()}\n\n(${ENGINE_LABEL[result.engine]} · ${Math.round(performance.now() - started)} ms)`;
   } catch (err) {
@@ -119,8 +120,8 @@ const SAMPLE = 'In one short sentence, explain why sharing [CARD_1] and [API_KEY
 
 $<HTMLButtonElement>('#test-ai').addEventListener('click', (e) => {
   startWarmUp();
-  void runButton(e.currentTarget as HTMLButtonElement, $('#output'), async (allowCloud) => {
-    const r = await runAI('redacted-text', SAMPLE, { allowCloud });
+  void runButton(e.currentTarget as HTMLButtonElement, $('#output'), async (ai) => {
+    const r = await runAI('redacted-text', SAMPLE, ai);
     if (!r) throw new Error('No AI engine available');
     return r;
   });
@@ -154,7 +155,7 @@ async function nanoOpinion(page: PageSnapshot): Promise<string | null> {
     '---',
     page.text.slice(0, 3000),
   ].join('\n');
-  const result = await runAI('raw-incoming', prompt).catch(() => null);
+  const result = await runAI('raw-incoming', prompt, { useOnDevice: (await loadSettings()).useOnDevice }).catch(() => null);
   if (!result) return null;
   const match = result.text.match(/YES:\s*(.+)/i);
   return match ? `On-device AI: ${match[1].trim()}` : null;
@@ -213,7 +214,7 @@ $<HTMLButtonElement>('#explain').addEventListener('click', (e) => {
   if (!lastVerdict) return;
   const verdict = lastVerdict;
   $('#explain-sent').textContent = 'Sent to the AI: only the warning signs above and the suspicious domain names. Never the email itself.';
-  void runButton(e.currentTarget as HTMLButtonElement, $('#explain-output'), (allowCloud) => explainThreat(verdict, allowCloud));
+  void runButton(e.currentTarget as HTMLButtonElement, $('#explain-output'), (ai) => explainThreat(verdict, ai));
 });
 
 // ---------------------------------------------------------------------------
@@ -229,7 +230,7 @@ $<HTMLButtonElement>('#rewrite').addEventListener('click', async (e) => {
   startWarmUp();
   const { lastMaskedText } = await chrome.storage.local.get('lastMaskedText');
   if (typeof lastMaskedText !== 'string') return;
-  void runButton(e.currentTarget as HTMLButtonElement, $('#rewrite-output'), (allowCloud) => rewriteSafely(lastMaskedText, allowCloud));
+  void runButton(e.currentTarget as HTMLButtonElement, $('#rewrite-output'), (ai) => rewriteSafely(lastMaskedText, ai));
 });
 
 // ---------------------------------------------------------------------------
@@ -309,6 +310,9 @@ async function renderSettings(): Promise<void> {
   };
 
   $('#set-cloud').replaceChildren(
+    checkbox('Use on-device AI (Gemini Nano) when available', s.useOnDevice, (on) =>
+      update((d) => (d.useOnDevice = on)),
+    ),
     checkbox('Allow cloud fallback (masked text, warning signs and domains only)', s.allowCloud, (on) =>
       update((d) => (d.allowCloud = on)),
     ),
@@ -360,7 +364,8 @@ $<HTMLButtonElement>('#open-demo').addEventListener('click', () => {
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
   if (message?.type !== 'detect-contextual') return false;
-  detectContextual(message.text)
+  loadSettings()
+    .then((s) => detectContextual(message.text, { useOnDevice: s.useOnDevice }))
     .then((response) => {
       if (response.engine !== 'rules-only') showEngine(response.engine);
       sendResponse(response);

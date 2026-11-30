@@ -18,6 +18,8 @@ export interface Settings {
   categories: Record<Category, boolean>;
   /** Explicit consent for cloud fallback (masked text, warning signs, domains only). */
   allowCloud: boolean;
+  /** Use Gemini Nano when available. Off = cloud for masked data, rules for raw data. */
+  useOnDevice: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
     INTERNAL: true,
   },
   allowCloud: false, // privacy by default: the user opts in
+  useOnDevice: true,
 };
 
 export async function loadSettings(): Promise<Settings> {
@@ -43,6 +46,7 @@ export async function loadSettings(): Promise<Settings> {
     sites: { ...DEFAULT_SETTINGS.sites, ...s.sites },
     categories: { ...DEFAULT_SETTINGS.categories, ...s.categories },
     allowCloud: s.allowCloud ?? DEFAULT_SETTINGS.allowCloud,
+    useOnDevice: s.useOnDevice ?? DEFAULT_SETTINGS.useOnDevice,
   };
 }
 

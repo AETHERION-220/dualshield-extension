@@ -107,6 +107,12 @@ function modelFor(mode: InferenceMode): GenerativeModel {
  * Returns null when raw data cannot be processed on-device: the caller
  * must then fall back to local rules ("Rules only"), never to the cloud.
  */
+/** User choices that affect routing (from Settings). */
+export interface AIOptions {
+  allowCloud?: boolean;
+  useOnDevice?: boolean;
+}
+
 /** Thrown when only the cloud could answer but the user has not allowed it. */
 export class CloudConsentError extends Error {
   constructor() {
@@ -117,16 +123,21 @@ export class CloudConsentError extends Error {
 export async function runAI(
   kind: DataKind,
   prompt: string,
-  options: { allowCloud?: boolean } = {},
+  options: AIOptions = {},
 ): Promise<AIResult | null> {
   let mode = ROUTING_POLICY[kind];
+  const nanoReady = options.useOnDevice !== false && (await onDeviceStatus()) === 'available';
   // Explicit consent (EF-10, EF-14): without it, cloud-capable requests stay on-device.
   if (mode !== InferenceMode.ONLY_ON_DEVICE && options.allowCloud === false) {
-    if ((await onDeviceStatus()) !== 'available') {
+    if (!nanoReady) {
       emitReceipt(kind, mode, 'needs-consent', prompt);
       throw new CloudConsentError();
     }
     mode = InferenceMode.ONLY_ON_DEVICE;
+  }
+  // On-device AI turned off by the user: masked data goes to the cloud directly.
+  if (options.useOnDevice === false && mode === InferenceMode.PREFER_ON_DEVICE) {
+    mode = InferenceMode.ONLY_IN_CLOUD;
   }
   // Safety net for ENF-01: data allowed to reach the cloud must already be clean.
   if (mode !== InferenceMode.ONLY_ON_DEVICE && detectWithRules(prompt).length > 0) {
@@ -134,13 +145,13 @@ export async function runAI(
     throw new Error('Blocked: this text still contains sensitive data. Mask it first.');
   }
   // Raw data: if Gemini Nano is not ready, stop here (no waiting, no cloud).
-  if (mode === InferenceMode.ONLY_ON_DEVICE && (await onDeviceStatus()) !== 'available') {
+  if (mode === InferenceMode.ONLY_ON_DEVICE && !nanoReady) {
     emitReceipt(kind, mode, 'rules-only', prompt);
     return null;
   }
   try {
     // The first on-device call loads Gemini Nano into memory: allow more time.
-    const timeoutMs = (await onDeviceStatus()) === 'available' ? 120_000 : 20_000;
+    const timeoutMs = nanoReady && mode !== InferenceMode.ONLY_IN_CLOUD ? 120_000 : 20_000;
     const result = await withTimeout(modelFor(mode).generateContent(prompt), timeoutMs);
     const engine: Engine =
       result.response.inferenceSource === InferenceSource.ON_DEVICE ? 'on-device' : 'cloud';

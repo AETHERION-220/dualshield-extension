@@ -2,7 +2,7 @@
  * EF-03: Gemini Nano finds what regex cannot — person names, addresses,
  * internal company info. Raw text, so it runs ONLY_ON_DEVICE via the router.
  */
-import { runAI } from './router';
+import { runAI, type AIOptions } from './router';
 import type { Category, Finding } from '../rules/detectors';
 import type { DetectContextualResponse } from '../shared/messages';
 
@@ -32,8 +32,8 @@ function parseItems(answer: string): { category: string; text: string }[] {
   }
 }
 
-export async function detectContextual(text: string): Promise<DetectContextualResponse> {
-  const result = await runAI('raw-outgoing', buildPrompt(text));
+export async function detectContextual(text: string, ai: AIOptions = {}): Promise<DetectContextualResponse> {
+  const result = await runAI('raw-outgoing', buildPrompt(text), ai);
   if (!result) return { engine: 'rules-only', findings: [] };
 
   const findings: Finding[] = [];

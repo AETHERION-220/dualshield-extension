@@ -2,7 +2,7 @@
  * EF-16 — the visible hybrid features. Both run PREFER_ON_DEVICE: Gemini Nano
  * when ready, otherwise the cloud. They only ever receive minimal or masked data.
  */
-import { runAI, type AIResult } from './router';
+import { runAI, type AIResult, type AIOptions } from './router';
 import type { Verdict } from '../rules/phishing';
 
 /**
@@ -21,7 +21,7 @@ export function explainPayload(verdict: Verdict): string {
     .join('\n');
 }
 
-export async function explainThreat(verdict: Verdict, allowCloud: boolean): Promise<AIResult & { sent: string }> {
+export async function explainThreat(verdict: Verdict, ai: AIOptions): Promise<AIResult & { sent: string }> {
   const sent = explainPayload(verdict);
   const prompt = [
     'You help non-technical people stay safe online.',
@@ -30,13 +30,13 @@ export async function explainThreat(verdict: Verdict, allowCloud: boolean): Prom
     '---',
     sent,
   ].join('\n');
-  const result = await runAI('url-only', prompt, { allowCloud });
+  const result = await runAI('url-only', prompt, ai);
   if (!result) throw new Error('No AI engine available');
   return { ...result, sent };
 }
 
 /** "Rewrite safely": rephrases text that is ALREADY masked ([CARD_1] tokens kept). */
-export async function rewriteSafely(maskedText: string, allowCloud: boolean): Promise<AIResult & { sent: string }> {
+export async function rewriteSafely(maskedText: string, ai: AIOptions): Promise<AIResult & { sent: string }> {
   const prompt = [
     'Rewrite the message below so it can be shared safely and still makes sense.',
     'Keep every token in square brackets exactly as is (for example [CARD_1]).',
@@ -44,7 +44,7 @@ export async function rewriteSafely(maskedText: string, allowCloud: boolean): Pr
     '---',
     maskedText,
   ].join('\n');
-  const result = await runAI('redacted-text', prompt, { allowCloud });
+  const result = await runAI('redacted-text', prompt, ai);
   if (!result) throw new Error('No AI engine available');
   return { ...result, sent: maskedText };
 }
