@@ -14,12 +14,21 @@ import { isTextField, snapshot, type EditableElement } from './text-map';
 import { DEFAULT_SETTINGS, SITES, enabledCategories, loadSettings, type Settings, type Site } from '../shared/settings';
 
 const HIGHLIGHT_NAME = 'dualshield-sensitive';
-const DEBOUNCE_MS = 300;
+const DEBOUNCE_MS = 250;
 
 let current: { el: EditableElement; findings: Finding[]; engine: Engine } | null = null;
 const ignored = new WeakMap<EditableElement, Set<string>>(); // values the user chose to keep
 let timer: number | undefined;
 let scanId = 0;
+let aiBusy = false;
+let aiPending: EditableElement | null = null;
+let lastAiText = '';
+
+/** Debounced scan: waits for a short pause in typing (keeps typing smooth, ENF-06). */
+function schedule(el: EditableElement): void {
+  clearTimeout(timer);
+  timer = window.setTimeout(() => scan(el).catch((e) => console.debug('[DualShield]', e)), DEBOUNCE_MS);
+}
 
 const widget = new AlertWidget({ onMask: maskAll, onIgnore: ignoreAll });
 
@@ -88,17 +97,34 @@ async function scan(el: EditableElement): Promise<void> {
   const keep = (f: Finding) => !skip?.has(f.value) && active.has(f.category);
 
   const ruleFindings = detectWithRules(text, active).filter(keep);
+  // Keep the last AI verdict on screen while the text has not changed.
+  if (current?.el === el && current.engine !== 'rules-only' && lastAiText === text) return;
   render(el, ruleFindings, 'rules-only');
 
   if (text.trim().length < 20) return; // too short for contextual AI
+  // One on-device request at a time: Gemini Nano can take several seconds.
+  if (aiBusy) {
+    aiPending = el;
+    return;
+  }
+  aiBusy = true;
   const request: DetectContextualRequest = { type: 'detect-contextual', text };
   let response: DetectContextualResponse | undefined;
   try {
     response = await chrome.runtime.sendMessage(request);
   } catch {
-    return; // side panel closed: stay in "Rules only" mode (ENF-07)
+    response = undefined; // side panel closed: stay in "Rules only" mode (ENF-07)
+  } finally {
+    aiBusy = false;
+    if (aiPending) {
+      const next = aiPending;
+      aiPending = null;
+      schedule(next);
+    }
   }
-  if (id !== scanId || !response || response.engine === 'rules-only') return; // stale or no AI
+  // Ignore stale answers: the text changed while the AI was thinking.
+  if (id !== scanId || snapshot(el).text !== text || !response || response.engine === 'rules-only') return;
+  lastAiText = text;
   // Defence in depth: never accept an AI finding that touches one of our tokens.
   const tokens = [...text.matchAll(/\[+[A-Z_]+_\d+\]+/g)].map((m) => [m.index!, m.index! + m[0].length]);
   const outsideTokens = (f: Finding) => !tokens.some(([a, b]) => f.start < b && a < f.end);
@@ -194,21 +220,36 @@ document.addEventListener(
   'input',
   (event) => {
     const el = editableFrom(event);
-    if (!el) return;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => scan(el).catch((e) => console.debug('[DualShield]', e)), DEBOUNCE_MS);
+    if (el) schedule(el);
   },
   true,
 );
 
-// Pasting (EF-05): scan right away, no debounce.
+// Pasting (EF-05): some editors insert pasted text later and silently,
+// so check shortly after the paste as well.
 document.addEventListener(
   'paste',
   (event) => {
     const el = editableFrom(event);
     if (!el) return;
-    clearTimeout(timer);
-    setTimeout(() => scan(el).catch((e) => console.debug('[DualShield]', e)), 0);
+    setTimeout(() => schedule(el), 50);
+    setTimeout(() => schedule(el), 400);
+  },
+  true,
+);
+
+// Rich editors (e.g. Gemini) can change their content without firing "input".
+// Watch the focused field's DOM directly, so detection never depends on luck.
+let observed: EditableElement | null = null;
+const observer = new MutationObserver(() => observed && schedule(observed));
+document.addEventListener(
+  'focusin',
+  (event) => {
+    const el = editableFrom(event);
+    if (!el || el === observed || isTextField(el)) return;
+    observer.disconnect();
+    observed = el;
+    observer.observe(el, { childList: true, subtree: true, characterData: true });
   },
   true,
 );
