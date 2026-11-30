@@ -8,7 +8,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "package:judges": "vite build --mode judges && powershell -NoProfile -Command \"Compress-Archive -Path dist/* -DestinationPath dualshield-dist.zip -Force\""
   },
   "dependencies": {
     "firebase": "^13.4.0"

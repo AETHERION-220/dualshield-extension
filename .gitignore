@@ -160,3 +160,6 @@ vite.config.ts.timestamp-*
 capture/
 Cahier des charges*.pdf
 CAHIER_DES_CHARGES.md
+
+# Judges build (contains a debug token)
+dualshield-dist.zip
